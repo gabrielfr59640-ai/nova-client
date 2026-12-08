@@ -3,9 +3,6 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: nova-solo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -15,9 +12,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.2.1
-          build-root-directory: nova-solo
+      - name: Unzip the project if needed
+        run: |
+          ZIP=$(find . -maxdepth 2 -iname "*.zip" | head -n1)
+          if [ -n "$ZIP" ]; then
+            echo "Zip trouve : $ZIP -> extraction dans _project/"
+            mkdir -p _project
+            unzip -o "$ZIP" -d _project
+          fi
+      - name: Find the Gradle project
+        id: proj
+        run: |
+          DIR=$(dirname "$(find . -maxdepth 6 -name settings.gradle | head -n1)")
+          if [ -z "$DIR" ]; then
+            echo "Aucun settings.gradle trouve (ni a la racine, ni dans un zip)." >&2
+            exit 1
+          fi
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Projet trouve dans : $DIR"
       - run: gradle build --no-daemon
+        working-directory: ${{ steps.proj.outputs.dir }}
       - uses: actions/upload-artifact@v4
         with:
           name: nova
-          path: nova-solo/build/libs/*.jar
+          path: ${{ steps.proj.outputs.dir }}/build/libs/*.jar
